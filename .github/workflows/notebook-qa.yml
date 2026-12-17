@@ -43,6 +43,11 @@ on:
         required: false
         type: boolean
         default: false
+      environment:
+        description: "GitHub environment for the notebook execution job, whose secrets (e.g. CDSAPI_KEY) it then uses (default: none)"
+        required: false
+        type: string
+        default: ""
     secrets:
       CDSAPI_KEY:
         required: false
@@ -348,6 +353,8 @@ jobs:
   execute:
     needs: collect
     runs-on: ${{ inputs.execution_runner }}
+    # Empty means no environment. With one, its secrets take precedence over those passed by the caller.
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
     timeout-minutes: ${{ inputs.execution_timeout }}

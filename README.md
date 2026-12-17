@@ -80,6 +80,8 @@ jobs:
       notebooks: ${{ inputs.notebooks || '' }}
       qa_tools_ref: ${{ inputs.qa_tools_ref || '' }}
       pr_comment_summary: true
+      # Optional: run notebooks in an environment to use its secrets (see "Workflow secrets").
+      # environment: ${{ github.event_name != 'pull_request' && 'main-and-develop' || '' }}
     secrets: inherit
 ```
 
@@ -103,6 +105,7 @@ All inputs are optional.
 | `qa_tools_ref` | `""` | Git ref (branch, tag, or SHA) of the QA tools repository to check out. When empty, defaults to the reusable workflow's own commit so the checker tools always match the workflow version. |
 | `pr_comment_summary` | `true` | Post/update the automated review summary as a pull request comment. |
 | `summarise_all_checks` | `false` | Include all checks in the summary table instead of only failed checks. |
+| `environment` | `""` | GitHub environment for the notebook execution job. Its secrets (e.g. `CDSAPI_KEY`) are then used in that job, and its deployment rules apply. Empty: no environment. |
 
 #### Workflow secrets
 
@@ -111,6 +114,10 @@ All secrets are optional and can be passed via `secrets: inherit` or explicitly.
 | Secret | Description |
 |--------|-------------|
 | `CDSAPI_KEY` | API key used to configure `cdsapi` for the notebook execution check. |
+
+To keep `CDSAPI_KEY` away from feature branches, store it as an environment secret in an environment limited to your protected branches and tags, and pass that environment's name as `environment`. In the notebook execution job the environment's secret takes precedence over one passed by the caller.
+
+The environment's branch and tag rules apply to every run that uses it, and pull request runs do not run on an allowed branch, so they would fail. Pass the environment conditionally, as in the example above: pull request runs then execute notebooks without the environment's secrets (the `cdsapi` setup step is skipped when `CDSAPI_KEY` is empty).
 
 
 #### Configuration
