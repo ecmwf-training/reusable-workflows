@@ -67,13 +67,15 @@ on:
         type: string
         default: ""
 
-permissions:
-  contents: read
-  pull-requests: write
-
 jobs:
   notebook-qa:
-    uses: ecmwf-training/reusable-workflows/.github/workflows/notebook-qa.yml@main
+    # Grant these on the calling job, not the whole workflow: each job in notebook-qa.yml
+    # then takes only what it needs (pull-requests: write is used by the summary job alone).
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    uses: ecmwf-training/reusable-workflows/.github/workflows/notebook-qa.yml@<commit-sha> # vX.Y.Z
     with:
       notebooks: ${{ inputs.notebooks || '' }}
       qa_tools_ref: ${{ inputs.qa_tools_ref || '' }}
@@ -83,7 +85,7 @@ jobs:
 
 This sets up automated checks on new pull requests and merges/pushes into `develop` branch. It also allows manual Action runs in the GitHub Actions UI. Use `qa_tools_ref` when testing changes to the QA tooling from a feature branch.
 
-The workflow writes the automated review table to the GitHub Actions job summary and, by default, updates a single managed comment on pull requests. Set `pr_comment_summary: false` to disable PR comments. The caller workflow must grant `pull-requests: write` for PR comments to work; reusable workflows cannot elevate the caller's `GITHUB_TOKEN` permissions. Pull requests from forks may still receive read-only tokens depending on the target repository settings.
+The workflow writes the automated review table to the GitHub Actions job summary and, by default, updates a single managed comment on pull requests. Set `pr_comment_summary: false` to disable PR comments. The calling job must grant `contents: read`, `actions: read` and `pull-requests: write`, as in the example above, even when `pr_comment_summary` is `false`: the summary job requests these permissions and a reusable workflow cannot be given more than its caller grants, so a run without them fails to start. Only the summary job receives `pull-requests: write`; the jobs that lint and execute notebooks get `contents: read`. Pull requests from forks may still receive read-only tokens depending on the target repository settings.
 
 By default the summary table only lists checks that failed. Set `summarise_all_checks: true` to include every check (passed, skipped, and failed) in the table.
 

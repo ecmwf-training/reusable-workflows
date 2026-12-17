@@ -54,6 +54,8 @@ jobs:
   # Job 0: Collect notebooks to check (shared by all jobs)
   collect:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       notebooks: ${{ steps.notebooks.outputs.files }}
     steps:
@@ -98,6 +100,8 @@ jobs:
   lint:
     needs: collect
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       linter_result: ${{ steps.linter.outcome }}
       formatter_result: ${{ steps.formatter.outcome }}
@@ -344,6 +348,8 @@ jobs:
   execute:
     needs: collect
     runs-on: ${{ inputs.execution_runner }}
+    permissions:
+      contents: read
     timeout-minutes: ${{ inputs.execution_timeout }}
     outputs:
       execute_result: ${{ steps.execute_notebooks.outcome }}
@@ -468,6 +474,10 @@ jobs:
   summary:
     needs: [collect, lint, execute]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # list this run's jobs to link each check to its logs
+      pull-requests: write # post the QA summary comment on pull requests
     if: always()
     steps:
       - name: Checkout QA tools
@@ -552,7 +562,7 @@ jobs:
             --paginate \
             --jq '.[] | select((.body // "") | contains("<!-- notebook-qa-summary-comment -->")) | .id' \
             | sed -n '1p'); then
-            echo "::warning::Unable to list pull request comments. Grant pull-requests: write to the reusable workflow caller to enable QA summary comments."
+            echo "::warning::Unable to list pull request comments. Grant pull-requests: write on the job that calls this workflow to enable QA summary comments."
             exit 0
           fi
 
