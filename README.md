@@ -67,23 +67,27 @@ on:
         type: string
         default: ""
 
-permissions:
-  contents: read
-  pull-requests: write
-
 jobs:
   notebook-qa:
-    uses: ecmwf-training/reusable-workflows/.github/workflows/notebook-qa.yml@main
+    # Grant these on the calling job, not the whole workflow: each job in notebook-qa.yml
+    # then takes only what it needs (pull-requests: write is used by the summary job alone).
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    uses: ecmwf-training/reusable-workflows/.github/workflows/notebook-qa.yml@<commit-sha> # vX.Y.Z
     with:
       notebooks: ${{ inputs.notebooks || '' }}
       qa_tools_ref: ${{ inputs.qa_tools_ref || '' }}
       pr_comment_summary: true
+      # Optional: run notebooks in an environment to use its secrets (see "Workflow secrets").
+      # environment: ${{ github.event_name != 'pull_request' && 'main-and-develop' || '' }}
     secrets: inherit
 ```
 
 This sets up automated checks on new pull requests and merges/pushes into `develop` branch. It also allows manual Action runs in the GitHub Actions UI. Use `qa_tools_ref` when testing changes to the QA tooling from a feature branch.
 
-The workflow writes the automated review table to the GitHub Actions job summary and, by default, updates a single managed comment on pull requests. Set `pr_comment_summary: false` to disable PR comments. The caller workflow must grant `pull-requests: write` for PR comments to work; reusable workflows cannot elevate the caller's `GITHUB_TOKEN` permissions. Pull requests from forks may still receive read-only tokens depending on the target repository settings.
+The workflow writes the automated review table to the GitHub Actions job summary and, by default, updates a single managed comment on pull requests. Set `pr_comment_summary: false` to disable PR comments. The calling job must grant `contents: read`, `actions: read` and `pull-requests: write`, as in the example above, even when `pr_comment_summary` is `false`: the summary job requests these permissions and a reusable workflow cannot be given more than its caller grants, so a run without them fails to start. Only the summary job receives `pull-requests: write`; the jobs that lint and execute notebooks get `contents: read`. Pull requests from forks may still receive read-only tokens depending on the target repository settings.
 
 By default the summary table only lists checks that failed. Set `summarise_all_checks: true` to include every check (passed, skipped, and failed) in the table.
 
@@ -101,6 +105,7 @@ All inputs are optional.
 | `qa_tools_ref` | `""` | Git ref (branch, tag, or SHA) of the QA tools repository to check out. When empty, defaults to the reusable workflow's own commit so the checker tools always match the workflow version. |
 | `pr_comment_summary` | `true` | Post/update the automated review summary as a pull request comment. |
 | `summarise_all_checks` | `false` | Include all checks in the summary table instead of only failed checks. |
+| `environment` | `""` | GitHub environment for the notebook execution job. Its secrets (e.g. `CDSAPI_KEY`) are then used in that job, and its deployment rules apply. Empty: no environment. |
 
 #### Workflow secrets
 
@@ -109,6 +114,10 @@ All secrets are optional and can be passed via `secrets: inherit` or explicitly.
 | Secret | Description |
 |--------|-------------|
 | `CDSAPI_KEY` | API key used to configure `cdsapi` for the notebook execution check. |
+
+To keep `CDSAPI_KEY` away from feature branches, store it as an environment secret in an environment limited to your protected branches and tags, and pass that environment's name as `environment`. In the notebook execution job the environment's secret takes precedence over one passed by the caller.
+
+The environment's branch and tag rules apply to every run that uses it, and pull request runs do not run on an allowed branch, so they would fail. Pass the environment conditionally, as in the example above: pull request runs then execute notebooks without the environment's secrets (the `cdsapi` setup step is skipped when `CDSAPI_KEY` is empty).
 
 
 #### Configuration
