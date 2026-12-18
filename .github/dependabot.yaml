@@ -15,6 +15,10 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    ignore:
+      # pynblint 0.1.6 needs typer<0.13, which only works with click 8.1.x (see pyproject.toml)
+      - dependency-name: "click"
+        versions: [">=8.2"]
     cooldown:
       default-days: 7
     groups:
