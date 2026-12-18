@@ -192,13 +192,22 @@ jobs:
           {
           mapfile -t nbs <<< "$NOTEBOOKS"
           failed=0
+          i=0
           for nb in "${nbs[@]}"; do
             echo "Checking: $nb"
-            output_file="/tmp/pynblint_$(basename "$nb" .ipynb).json"
+            # One fresh output file per notebook: pynblint asks before overwriting an existing file,
+            # which hangs (or aborts and leaves stale results) unless --yes is given
+            i=$((i + 1))
+            output_file="$RUNNER_TEMP/pynblint_${i}.json"
+            rm -f "$output_file"
+            args=(-o "$output_file" --yes)
             if [ -n "$PYNBLINT_EXCLUDE" ]; then
-              pynblint "$nb" -o "$output_file" --exclude "$PYNBLINT_EXCLUDE"
-            else
-              pynblint "$nb" -o "$output_file"
+              args+=(--exclude "$PYNBLINT_EXCLUDE")
+            fi
+            if ! pynblint "$nb" "${args[@]}" < /dev/null || [ ! -s "$output_file" ]; then
+              echo "❌ pynblint failed to run on $nb"
+              failed=1
+              continue
             fi
 
             # Parse JSON to check for lints (pynblint always exits 0)

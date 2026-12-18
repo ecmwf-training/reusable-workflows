@@ -5,9 +5,15 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/**'
+      - 'process-notebooks/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
   pull_request:
     paths:
       - '.github/workflows/**'
+      - 'process-notebooks/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
 
 permissions:
   contents: read
@@ -39,3 +45,32 @@ jobs:
 
       - name: Zizmor
         run: uvx zizmor .github/workflows/
+
+  # Catch dependency bumps that break the QA tools (e.g. click vs typer crashing pynblint)
+  qa-tools-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install QA tools
+        run: uv sync --frozen --no-install-project
+
+      - name: Run pynblint on a sample notebook
+        run: |
+          nb="$RUNNER_TEMP/smoke.ipynb"
+          out="$RUNNER_TEMP/smoke.json"
+          uv run --frozen --no-sync python -c "
+          import nbformat, sys
+          nb = nbformat.v4.new_notebook()
+          nb.cells = [nbformat.v4.new_markdown_cell('# Smoke test'), nbformat.v4.new_code_cell('print(1)')]
+          nbformat.write(nb, sys.argv[1])
+          " "$nb"
+          exclude=$(PYTHONPATH=process-notebooks/checkers uv run --frozen --no-sync python -c \
+            "from qa_config import get_pynblint_exclude; print(get_pynblint_exclude({}))")
+          uv run --frozen --no-sync pynblint --help > /dev/null
+          uv run --frozen --no-sync pynblint "$nb" -o "$out" --yes --quiet --exclude "$exclude" < /dev/null
+          uv run --frozen --no-sync python -c "import json, sys; print(json.load(open(sys.argv[1]))['lints'])" "$out"
